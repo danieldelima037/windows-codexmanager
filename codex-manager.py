@@ -7,9 +7,12 @@ Uso:
   codex-manager switch <n>   → troca conta ativa (reinicie o Codex depois)
 """
 
-import json, sys, shutil, base64, urllib.request, urllib.error, ssl
+import json, sys, shutil, base64, urllib.request, urllib.error, ssl, os
 from pathlib import Path
 from datetime import datetime, timezone
+
+if sys.platform == "win32":
+    os.system("")
 
 CODEX_DIR    = Path.home() / ".codex"
 ACCOUNTS_DIR = Path.home() / ".codex-accounts"
@@ -182,29 +185,35 @@ def is_available(usage_data):
 # ── contas ───────────────────────────────────────────────────────────────────
 def load_accounts():
     ACCOUNTS_DIR.mkdir(exist_ok=True)
-    return {f.stem: json.load(open(f)) for f in sorted(ACCOUNTS_DIR.glob("*.json"))
-            if f.is_file()}
+    accounts = {}
+    for f in sorted(ACCOUNTS_DIR.glob("*.json")):
+        if f.is_file():
+            with open(f) as fh:
+                accounts[f.stem] = json.load(fh)
+    return accounts
 
 def active_email():
     try:
-        return email_from_auth(json.load(open(AUTH_FILE)))
+        with open(AUTH_FILE) as f:
+            return email_from_auth(json.load(f))
     except:
         return None
 
 # ── comandos ─────────────────────────────────────────────────────────────────
 def cmd_add(name=None):
     try:
-        auth = json.load(open(AUTH_FILE))
+        with open(AUTH_FILE) as f:
+            auth = json.load(f)
     except:
         print(f"{RED}✗ Não consegui ler ~/.codex/auth.json{R}"); return
 
     ACCOUNTS_DIR.mkdir(exist_ok=True)
     new_email = email_from_auth(auth)
 
-    # Verifica se o email já está registrado
     for f in ACCOUNTS_DIR.glob("*.json"):
         try:
-            existing_auth = json.load(open(f))
+            with open(f) as fh:
+                existing_auth = json.load(fh)
             if email_from_auth(existing_auth) == new_email:
                 print(f"{YELLOW}⚠ O email {new_email} já está registrado com o nome '{f.stem}'{R}")
                 return
@@ -218,11 +227,14 @@ def cmd_add(name=None):
     # Verifica se o nome já existe
     dest = ACCOUNTS_DIR / f"{name}.json"
     if dest.exists():
-        print(f"{YELLOW}⚠ Já existe uma conta com o nome '{name}' ({email_from_auth(json.load(open(dest)))}){R}")
-        print(f"{DIM}  Use um nome diferente: codex-manager add <outro_nome>{R}")
+        with open(dest) as fh:
+            existing = json.load(fh)
+        print(f"{YELLOW}⚠ Já existe uma conta com o nome '{name}' ({email_from_auth(existing)}){R}")
+        print(f"{DIM} Use um nome diferente: codex-manager add <outro_nome>{R}")
         return
 
-    json.dump(auth, open(dest, "w"), indent=2)
+    with open(dest, "w") as fh:
+        json.dump(auth, fh, indent=2)
     print(f"{GREEN}✓ Conta '{name}' salva ({new_email}){R}")
 
 def cmd_switch(name):
@@ -233,7 +245,8 @@ def cmd_switch(name):
         if accounts: print(f"  Disponíveis: {', '.join(accounts)}")
         return
     shutil.copy(f, AUTH_FILE)
-    auth = json.load(open(f))
+    with open(f) as fh:
+        auth = json.load(fh)
     print(f"{GREEN}✓ Trocado para '{name}' ({email_from_auth(auth)}){R}")
     print(f"{DIM}  Reinicie o Codex para usar a nova conta.{R}")
 
